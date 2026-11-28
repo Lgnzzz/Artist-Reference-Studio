@@ -127,17 +127,17 @@ async function testNetwork(colorFile) {
   const root = panel.root;
   try {
     await root.querySelector("#connect").click();
-    assert.match(panel.status(), /32 caratteri/);
+    assert.match(panel.status(), /32-character/);
     root.querySelector("#pair").value = "b".repeat(32);
     await root.querySelector("#connect").click();
-    await until(() => panel.status().includes("Codice rifiutato"), "bad code is visible");
+    await until(() => panel.status().includes("Code rejected"), "bad code is visible");
     root.querySelector("#pair").value = "a".repeat(32);
     await root.querySelector("#connect").click();
-    await until(() => panel.status().includes("Collegato con codice"), "click pairs with the desktop bridge");
+    await until(() => panel.status().includes("Connected with code"), "click pairs with the desktop bridge");
     bridge.stdin.write("red\n");
     await until(() => panel.foreground.length === 1, "color applied after the simulated modal collision");
     checkRed(panel.foreground[0]);
-    assert.match(panel.status(), /primo piano aggiornato/);
+    assert.match(panel.status(), /Foreground color updated/);
     assert.equal(root.querySelector("#hex").textContent, "#FF0000");
     await root.querySelector("#disconnect").click();
     bridge.stdin.write("blue\n");
@@ -165,7 +165,7 @@ async function testPortFallback(colorFile) {
     bridge = await launch("--bridge", colorFile);
     panel.root.querySelector("#pair").value = "a".repeat(32);
     await panel.root.querySelector("#connect").click();
-    await until(() => panel.status().includes("Collegato con codice"), "plugin finds the app on the third port");
+    await until(() => panel.status().includes("Connected with code"), "plugin finds the app on the third port");
     bridge.stdin.write("red\n");
     await until(() => panel.foreground.length === 1, "color applied through the fallback port");
     checkRed(panel.foreground[0]);
@@ -182,7 +182,7 @@ async function testUnreachable(colorFile) {
   try {
     panel.root.querySelector("#pair").value = "a".repeat(32);
     await panel.root.querySelector("#connect").click();
-    await until(() => panel.status().includes("non raggiungibile"), "missing app is reported after one round of ports");
+    await until(() => panel.status().includes("Can’t reach the app"), "missing app is reported after one round of ports");
     assert.match(panel.status(), /38231, 42231, 49231/);
     console.log("OK: an unreachable app is reported with the ports tried.");
   } finally { panel.close(); }
@@ -196,13 +196,13 @@ async function testFile(colorFile) {
   try {
     assert.ok(panel.root.html.indexOf('id="connect-file"') < panel.root.html.indexOf('id="state"'));
     await panel.root.querySelector("#connect-file").click();
-    assert.match(panel.status(), /Collegato tramite file/);
+    assert.match(panel.status(), /Connected via file/);
     bridge.stdin.write("red\n");
     await until(() => panel.foreground.length === 1, "file-only foreground update");
     checkRed(panel.foreground[0]);
     panel.close();
     restored = mount(colorFile, panel.settings);
-    await until(() => restored.status().includes("Collegato tramite file"), "persistent file pairing reloads");
+    await until(() => restored.status().includes("Connected via file"), "persistent file pairing reloads");
     assert.equal(restored.foreground.length, 0, "previous sample is skipped on reload");
     bridge.stdin.write("blue\n");
     await until(() => restored.foreground.length === 1, "file foreground after plugin reload");
@@ -216,7 +216,7 @@ async function testFile(colorFile) {
     assert.equal(fromMenu.root.querySelector("#hex").textContent, "#FF0000");
     bridge.stdin.end("quit\n");
     await once(bridge, "exit");
-    await until(() => fromMenu.status().includes("In attesa"), "plugin notices the desktop app closed");
+    await until(() => fromMenu.status().includes("Waiting for"), "plugin notices the desktop app closed");
     console.log("OK: file button first, Photoshop menu without panel, foreground updates and persistent pairing without HTTP.");
   } finally {
     if (fromMenu) fromMenu.close();
@@ -236,7 +236,7 @@ async function testColdRestart(colorFile, dataFolder) {
   let restored;
   try {
     await first.root.querySelector("#connect-file").click();
-    assert.match(first.status(), /Collegato tramite file/);
+    assert.match(first.status(), /Connected via file/);
     first.close();
     bridge.stdin.end("quit\n");
     await once(bridge, "exit");

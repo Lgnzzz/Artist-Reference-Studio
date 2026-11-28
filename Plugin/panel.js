@@ -25,7 +25,7 @@ let applying = false;
 let panel = null;
 let activeRequest = null;
 let linkOpen = false;
-let statusText = "Scegli un metodo di collegamento.";
+let statusText = "Choose how to connect.";
 
 function readSetting(key) {
   try { return localStorage.getItem(key) || ""; }
@@ -100,13 +100,13 @@ function bind(root) {
   content.className = "panel";
   content.innerHTML =
     '<div class="panel-content">' +
-    '<sp-button id="connect-file" class="file-link" variant="cta">Collega tramite file</sp-button>' +
+    '<sp-button id="connect-file" class="file-link" variant="cta">Connect via File</sp-button>' +
     '<div class="feedback"><div id="swatch" class="color"></div><sp-body id="hex" size="S">—</sp-body></div>' +
     '<sp-body id="state" size="S" class="state"></sp-body>' +
-    '<sp-textfield class="pairing" id="pair" placeholder="Codice di abbinamento">' +
-    '<sp-label slot="label">Codice di abbinamento</sp-label></sp-textfield>' +
-    '<div class="controls"><sp-button id="connect" variant="secondary">Collega con codice</sp-button>' +
-    '<sp-button id="disconnect" variant="secondary" quiet>Scollega</sp-button></div></div>';
+    '<sp-textfield class="pairing" id="pair" placeholder="Pairing code">' +
+    '<sp-label slot="label">Pairing Code</sp-label></sp-textfield>' +
+    '<div class="controls"><sp-button id="connect" variant="secondary">Connect with Code</sp-button>' +
+    '<sp-button id="disconnect" variant="secondary" quiet>Disconnect</sp-button></div></div>';
   root.innerHTML = "";
   root.appendChild(content);
   panel = root;
@@ -115,7 +115,7 @@ function bind(root) {
   async function connect() {
     const value = String(field.value || "").trim().toLowerCase();
     if (!/^[a-f0-9]{32}$/.test(value)) {
-      announce("Incolla il codice di 32 caratteri dell’app desktop.");
+      announce("Paste the 32-character code from the desktop app.");
       return;
     }
     await initialize();
@@ -125,7 +125,7 @@ function bind(root) {
     start();
     const version = generation;
     if (!await savePairing() && version === generation)
-      announce("Collegamento attivo per questa sessione. Impossibile salvare l’abbinamento.");
+      announce("Connected for this session only. The pairing couldn’t be saved.");
   }
 
   field.addEventListener("keydown", event => { if (event.key === "Enter") connect(); });
@@ -136,10 +136,10 @@ function bind(root) {
     stop();
     code = fileToken = "";
     field.value = "";
-    announce("Collegamento disattivato.");
+    announce("Disconnected.");
     const version = generation;
     if (!await savePairing() && version === generation)
-      announce("Collegamento disattivato per questa sessione. Impossibile salvare la modifica.");
+      announce("Disconnected for this session only. The change couldn’t be saved.");
   });
   announce(statusText);
   showLast();
@@ -150,7 +150,7 @@ async function connectFile() {
   linkOpen = true;
   await initialize();
   const previous = statusText;
-  announce("Seleziona Color.json creato dall’app desktop.");
+  announce("Select the Color.json file created by the desktop app.");
   try {
     const file = await fs.getFileForOpening({ types: ["json"] });
     if (!file) { announce(previous); return; }
@@ -166,7 +166,7 @@ async function connectFile() {
     const saved = await savePairing();
     if (version === generation) void listenFile(version, file, value, saved ? persistent : "");
   } catch (error) {
-    announce("File di collegamento illeggibile. Apri Color.json dall’app desktop.");
+    announce("Couldn’t read the connection file. Open the Color.json created by the desktop app.");
     console.warn("[Artist Reference Studio] File link unavailable:", error.message);
   } finally { linkOpen = false; }
 }
@@ -180,10 +180,10 @@ function stop() {
 function start() {
   const version = ++generation;
   if (fileToken) {
-    announce("Apertura collegamento tramite file…");
+    announce("Opening the file connection…");
     void restoreFile(version, fileToken);
   } else if (code) {
-    announce("Verifica della connessione locale…");
+    announce("Checking the local connection…");
     void listenNetwork(version, code);
   }
 }
@@ -227,18 +227,18 @@ async function listenNetwork(version, key) {
       const reply = await request(endpoint + "?key=" + key + "&session=" + session + "&after=" + seq);
       if (version !== generation) return;
       if (reply.status === 403) {
-        announce("Codice rifiutato. Copialo di nuovo dall’app desktop.");
+        announce("Code rejected. Copy it again from the desktop app.");
         return;
       }
       if (reply.status === 200) {
         const value = reply.value;
-        if (!validFrame(value)) throw new Error("Risposta di abbinamento non valida");
-        if (value.session !== session) announce("Collegato con codice. Pronto a ricevere un colore.");
+        if (!validFrame(value)) throw new Error("Invalid pairing reply");
+        if (value.session !== session) announce("Connected with code. Ready for a color.");
         else if (value.seq > seq) queueColor(value, version);
         session = value.session;
         seq = value.seq;
       } else if (reply.status !== 204) {
-        throw new Error("Risposta HTTP " + reply.status);
+        throw new Error("HTTP status " + reply.status);
       }
       wait = 350;
       misses = 0;
@@ -249,9 +249,9 @@ async function listenNetwork(version, key) {
       index = (index + 1) % endpoints.length;
       if (++misses < endpoints.length) continue;
       misses = 0;
-      const detail = String(error && (error.message || error.name) || "nessuna risposta").slice(0, 70);
-      if (!linkOpen) announce("App non raggiungibile con il codice (porte " + ports.join(", ") + "). " +
-        "Nell’app attiva la comunicazione locale, oppure usa Collega tramite file. Dettaglio: " + detail);
+      const detail = String(error && (error.message || error.name) || "no reply").slice(0, 70);
+      if (!linkOpen) announce("Can’t reach the app with the code (ports " + ports.join(", ") + "). " +
+        "Turn on local communication in the app, or use Connect via File. Details: " + detail);
       if (wait === 350) console.warn("[Artist Reference Studio] Loopback unavailable:", detail);
       await delay(wait);
       wait = Math.min(4000, wait * 2);
@@ -261,7 +261,7 @@ async function listenNetwork(version, key) {
 
 async function readFileFrame(file) {
   const value = JSON.parse(await file.read());
-  if (!validFrame(value) || typeof value.active !== "boolean") throw new Error("File di collegamento non valido");
+  if (!validFrame(value) || typeof value.active !== "boolean") throw new Error("Invalid connection file");
   return value;
 }
 
@@ -275,7 +275,7 @@ async function restoreFile(version, savedToken) {
     } catch (_) {
       if (version !== generation) return;
       if (wait >= 1000 && !linkOpen)
-        announce("In attesa di accesso a Color.json. Se persiste, seleziona di nuovo il file.");
+        announce("Waiting for access to Color.json. If this persists, select the file again.");
       await delay(wait);
       wait = Math.min(4000, wait * 2);
     }
@@ -285,9 +285,9 @@ async function restoreFile(version, savedToken) {
 async function listenFile(version, file, initial, savedToken) {
   let previous = initial;
   let errors = 0;
-  const online = savedToken ? "Collegato tramite file. Pronto a ricevere un colore." :
-    "Collegato per questa sessione. Photoshop non ha salvato l’accesso al file.";
-  const offline = "In attesa di Artist Reference Studio…";
+  const online = savedToken ? "Connected via file. Ready for a color." :
+    "Connected for this session only. Photoshop didn’t save access to the file.";
+  const offline = "Waiting for Artist Reference Studio…";
   if (initial) announce(initial.active ? online : offline);
   while (version === generation) {
     try {
@@ -302,7 +302,7 @@ async function listenFile(version, file, initial, savedToken) {
     } catch (_) {
       if (version !== generation) return;
       if (++errors === 8) {
-        announce("Color.json non disponibile. Ripristino del collegamento…");
+        announce("Color.json unavailable. Reconnecting…");
         if (savedToken) {
           void restoreFile(version, savedToken);
           return;
@@ -332,7 +332,7 @@ async function applyLatest() {
           app.foregroundColor = color;
           lastApplied = job.value.hex;
           showLast();
-          announce("Colore di primo piano aggiornato.");
+          announce("Foreground color updated.");
         }, { commandName: "Artist Reference Studio" });
       } catch (error) {
         if (job.version !== generation || pending) continue;
@@ -341,7 +341,7 @@ async function applyLatest() {
           await delay(100);
         } else {
           console.warn("[Artist Reference Studio] Photoshop foreground:", error.message);
-          announce("Campione ricevuto, ma Photoshop non ha applicato il colore. Riprova sul documento.");
+          announce("Sample received, but Photoshop didn’t apply the color. Click into a document and try again.");
         }
       }
     }

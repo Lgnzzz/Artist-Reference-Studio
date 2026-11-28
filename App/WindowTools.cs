@@ -587,7 +587,7 @@ public partial class MainWindow
         string network = !prefs.SyncEnabled ? "Local communication is off. Enable it in step 1 to pair with a code." :
             networkConnected ? $"Code connection active · localhost:{bridge!.LocalPort}." :
             bridge?.Rejected == true ? "The panel sent a different code. Copy the code above and try pairing again in the panel." :
-            networkIssue ?? (bridge != null ? $"Waiting for the Photoshop panel on localhost:{bridge.LocalPort}. Use panel version 1.1.1." :
+            networkIssue ?? (bridge != null ? $"Waiting for the Photoshop panel on localhost:{bridge.LocalPort}. Use panel version 1.1.1 or later." :
                 "Waiting for the panel to pair with a code.");
         string file = fileBridge != null ? "File ready. Confirm the connection in the Photoshop panel." :
             fileIssue ?? "File connection hasn’t been set up.";

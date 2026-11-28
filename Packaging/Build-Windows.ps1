@@ -10,6 +10,26 @@ $publish = Join-Path $Output 'publish'
 $portable = Join-Path $Output 'portable'
 New-Item -ItemType Directory -Force $Output, $portable | Out-Null
 $log = Join-Path $Output 'build.log'
+
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+# Compress-Archive in Windows PowerShell 5.1 writes '\' in entry names, which some tools (and CCX installs)
+# read wrongly. Entries are written here one by one with '/'.
+function New-Zip([string]$Source, [string]$Destination) {
+    if (Test-Path $Destination) { Remove-Item $Destination -Force }
+    $root = (Get-Item $Source).FullName.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $zip = [IO.Compression.ZipFile]::Open($Destination, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        Get-ChildItem $Source -Recurse -File | Sort-Object FullName | ForEach-Object {
+            $name = $_.FullName.Substring($root.Length).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, $name,
+                [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $zip.Dispose() }
+}
+function Get-ZipEntries([string]$Path) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+    try { return @($zip.Entries | ForEach-Object { $_.FullName }) } finally { $zip.Dispose() }
+}
 Start-Transcript -Path $log -Force | Out-Null
 
 $code = 1
@@ -45,14 +65,51 @@ try {
 
     $exe = Join-Path $Output 'ArtistReferenceStudio.exe'
     Copy-Item (Join-Path $publish 'ArtistReferenceStudio.exe') $exe -Force
+    # The portable folder is rebuilt from scratch: if the app was run from here, it left a Data folder
+    # (settings, pairing token, imported images) that must never end up in a release.
+    if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
+    New-Item -ItemType Directory -Force $portable | Out-Null
     Copy-Item $exe $portable -Force
     Copy-Item (Join-Path $project 'LEGGIMI.md') $portable -Force
     $legal = Join-Path $portable 'Legal'
     New-Item -ItemType Directory -Force $legal | Out-Null
     Copy-Item (Join-Path $project 'Legal/*') $legal -Force
     Set-Content (Join-Path $portable 'portable.flag') '' -Encoding ascii
-    Compress-Archive -Path (Join-Path $portable '*') -DestinationPath (Join-Path $Output 'ArtistReferenceStudio-Portable-win-x64.zip') -Force
-    Compress-Archive -Path (Join-Path $project 'Plugin/*') -DestinationPath (Join-Path $Output 'ArtistReferenceStudio-Photoshop-UXP.zip') -Force
+
+    # Files from older builds: the zip there may have been made from a portable folder that already had Data.
+    foreach ($old in 'ArtistReferenceStudio-Portable-win-x64.zip', 'ArtistReferenceStudio-Photoshop-UXP.zip') {
+        $path = Join-Path $Output $old
+        if (Test-Path $path) { Remove-Item $path -Force }
+    }
+
+    # Release files, named exactly as the download links on GitHub expect them.
+    $release = Join-Path $Output 'release'
+    if (Test-Path $release) { Remove-Item $release -Recurse -Force }
+    New-Item -ItemType Directory -Force $release | Out-Null
+    $portableZip = Join-Path $release 'ArtistReferenceStudio-Portable-win-x64.zip'
+    $pluginCcx = Join-Path $release 'com.artistrefstudio.photoshop.sync_PS.ccx'
+    New-Zip $portable $portableZip
+    New-Zip (Join-Path $project 'Plugin') $pluginCcx
+
+    $entries = Get-ZipEntries $portableZip
+    if ($entries | Where-Object { $_ -match '^Data/' -or $_ -match '(^|/)(settings|pairing|token)[^/]*$' }) {
+        throw 'Lo zip portable contiene dati personali (cartella Data). Release annullata.'
+    }
+    if ($entries -notcontains 'ArtistReferenceStudio.exe') { throw 'Lo zip portable non contiene ArtistReferenceStudio.exe.' }
+    if ((Get-ZipEntries $pluginCcx) -notcontains 'manifest.json') { throw 'Il .ccx non contiene manifest.json.' }
+
+    $version = ([xml](Get-Content (Join-Path $project 'App/ArtistReferenceStudio.csproj') -Raw)).Project.PropertyGroup.Version |
+        Where-Object { $_ } | Select-Object -First 1
+    $pluginVersion = (Get-Content (Join-Path $project 'Plugin/manifest.json') -Raw | ConvertFrom-Json).version
+    $notes = @"
+**Artist Reference Studio $version** - Windows 11, 64-bit
+
+- ``ArtistReferenceStudio-Portable-win-x64.zip``: extract the whole folder and run ``ArtistReferenceStudio.exe``. No installation needed.
+- ``com.artistrefstudio.photoshop.sync_PS.ccx``: optional Photoshop panel $pluginVersion (Photoshop 25.10+). Double-click to install through Creative Cloud.
+
+On first launch Windows may show "Windows protected your PC" because the app isn't signed: click **More info**, then **Run anyway**.
+"@
+    Set-Content (Join-Path $Output 'release-notes.md') $notes -Encoding utf8
 
     if (-not $MakeNsis) {
         $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
@@ -69,10 +126,15 @@ try {
     } else { Write-Host 'NSIS non trovato: niente installer, ma eseguibile e versione portable sono pronti.' -ForegroundColor Yellow }
 
     # build.log is still open for the transcript, so it is left out of the checksums.
-    Get-ChildItem $Output -File | Where-Object { $_.Name -ne 'build.log' } | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
+    @(Get-ChildItem $Output -File) + @(Get-ChildItem $release -File) | Where-Object { $_.Name -ne 'build.log' } |
+        Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
     Write-Host ''
     Write-Host "FATTO. I file sono in: $Output" -ForegroundColor Green
     Write-Host "  Eseguibile: $exe"
+    Write-Host ''
+    Write-Host "Release per GitHub (zip pulito, senza Data): $release" -ForegroundColor Green
+    Write-Host '  Carica i due file della cartella release in una nuova release;'
+    Write-Host '  il testo per la descrizione e'' in release-notes.md.'
     $code = 0
 }
 catch {
