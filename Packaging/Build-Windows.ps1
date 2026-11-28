@@ -86,7 +86,7 @@ try {
     $release = Join-Path $Output 'release'
     if (Test-Path $release) { Remove-Item $release -Recurse -Force }
     New-Item -ItemType Directory -Force $release | Out-Null
-    $portableZip = Join-Path $release 'ArtistReferenceStudio-Portable-win-x64.zip'
+    $portableZip = Join-Path $release 'ArtistReferenceStudio-Portable-win-x64_2.zip'
     $pluginCcx = Join-Path $release 'com.artistrefstudio.photoshop.sync_PS.ccx'
     New-Zip $portable $portableZip
     New-Zip (Join-Path $project 'Plugin') $pluginCcx
@@ -104,7 +104,7 @@ try {
     $notes = @"
 **Artist Reference Studio $version** - Windows 11, 64-bit
 
-- ``ArtistReferenceStudio-Portable-win-x64.zip``: extract the whole folder and run ``ArtistReferenceStudio.exe``. No installation needed.
+- ``ArtistReferenceStudio-Portable-win-x64_2.zip``: extract the whole folder and run ``ArtistReferenceStudio.exe``. No installation needed.
 - ``com.artistrefstudio.photoshop.sync_PS.ccx``: optional Photoshop panel $pluginVersion (Photoshop 25.10+). Double-click to install through Creative Cloud.
 
 On first launch Windows may show "Windows protected your PC" because the app isn't signed: click **More info**, then **Run anyway**.
