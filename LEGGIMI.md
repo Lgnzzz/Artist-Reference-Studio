@@ -1,4 +1,4 @@
-# Artist Reference Studio 1.1.4
+# Artist Reference Studio 1.1.5
 
 Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannello Adobe Photoshop. L'app contiene il runtime .NET richiesto. Il setup e l’eseguibile sono distribuiti senza firma Authenticode.
 
@@ -12,7 +12,7 @@ Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannell
 
 ## Uso durante la pittura
 
-- Trascina o incolla le reference sul canvas. La rotella zooma attorno al cursore. Trascina con tasto centrale oppure con Spazio e tasto sinistro per spostare la vista.
+- Trascina o incolla le reference sul canvas. La rotella zooma attorno al cursore. Trascina con tasto centrale oppure con Spazio e tasto sinistro per spostare la vista. Con `Ctrl+V` puoi incollare anche le immagini copiate dal browser con **Copia immagine**, in qualunque formato (JPG, PNG, WebP, AVIF, GIF).
 - Trascina una reference per spostarla, la maniglia quadrata per ridimensionarla e il cerchio per ruotarla. Tieni premuto Shift durante la rotazione per passi di 15°. Un trascinamento sullo sfondo crea una selezione rettangolare. Ctrl+clic aggiunge o rimuove una reference o un gruppo.
 - Il menu contestuale contiene raggruppamento, allineamento ai bordi/centri, distribuzione, **Arrange in Grid** (`Ctrl+Shift+A`), **Lock Position** (`Ctrl+L`), copia e incolla delle regolazioni (`Ctrl+Shift+C` / `Ctrl+Shift+V`), ordinamento davanti/dietro, duplicazione ed eliminazione. Per modificare un singolo elemento di un gruppo usa **Select Single Reference**. **Arrange in Grid** agisce sulla selezione oppure, senza selezione multipla, su tutta la board; i gruppi si spostano come un blocco e le reference bloccate restano ferme. Una reference bloccata mostra un lucchetto quando è selezionata e non si sposta, non si ridimensiona e non si ruota con le maniglie; le regolazioni restano modificabili.
 - Il pannello **Study** si apre con i **Quick Studies** (Values, Notan 2, Notan 3, Masses, Squint): un clic applica lo studio, un secondo clic lo toglie. Le sezioni **Value and Detail**, **Color and Light**, **Composition**, **Grid**, **Crop** e **Analysis** si chiudono con un clic sul titolo. Il pulsante **Reset** è disponibile nelle sezioni con regolazioni. Lo stato aperto/chiuso viene ricordato. La griglia ha preset (2 × 2, terzi, 4 × 4) e linee chiare o scure.

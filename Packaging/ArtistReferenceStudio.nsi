@@ -20,10 +20,10 @@ ShowInstDetails show
 ShowUninstDetails show
 BrandingText "Artist Reference Studio"
 !define MUI_ICON "../App/Studio.ico"
-VIProductVersion "1.1.4.0"
+VIProductVersion "1.1.5.0"
 VIAddVersionKey "ProductName" "Artist Reference Studio"
 VIAddVersionKey "FileDescription" "Artist Reference Studio Setup"
-VIAddVersionKey "FileVersion" "1.1.4.0"
+VIAddVersionKey "FileVersion" "1.1.5.0"
 VIAddVersionKey "LegalCopyright" "Artist Reference Studio"
 
 !define MUI_ABORTWARNING
@@ -56,7 +56,7 @@ Section "Artist Reference Studio"
   WriteRegStr HKCU "Software\ArtistReferenceStudio\Setup" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayName" "Artist Reference Studio"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayVersion" "1.1.4"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayVersion" "1.1.5"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayIcon" "$INSTDIR\ArtistReferenceStudio.exe"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "NoRepair" 1
