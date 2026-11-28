@@ -467,17 +467,68 @@ public partial class MainWindow : Window
                 await Import(Clipboard.GetFileDropList().Cast<string>());
                 return;
             }
+            // Browsers put a PNG on the clipboard next to the bitmap. The PNG keeps real transparency, while
+            // the bitmap (CF_DIB) from Chrome and Edge often has every alpha byte at 0 and pastes invisible.
+            if (ClipboardPng() is { } original)
+            {
+                using (original)
+                    Place([(storage.Import(original, ".png"), "Clipboard", original.Width, original.Height)], null);
+                Tell("Image pasted.");
+                return;
+            }
             if (Clipboard.GetImage() is not { } bitmap) { Tell("The clipboard contains no images."); return; }
             var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(bitmap));
-            using var stream = new MemoryStream();
-            png.Save(stream);
-            stream.Position = 0;
-            string key = storage.Import(stream, ".png");
-            Place([(key, "Clipboard", bitmap.PixelWidth, bitmap.PixelHeight)], null);
+            png.Frames.Add(BitmapFrame.Create(Opaque(bitmap)));
+            using (var stream = new MemoryStream())
+            {
+                png.Save(stream);
+                stream.Position = 0;
+                string key = storage.Import(stream, ".png");
+                Place([(key, "Clipboard", bitmap.PixelWidth, bitmap.PixelHeight)], null);
+            }
             Tell("Image pasted.");
         }
         catch (Exception ex) { Tell("Couldn’t paste image · " + ex.Message); }
+    }
+
+    sealed class ClipboardBytes(byte[] data, int width, int height) : MemoryStream(data, false)
+    {
+        public int Width { get; } = width;
+        public int Height { get; } = height;
+    }
+
+    // Returns the clipboard's PNG data (format "PNG", written by Chrome, Edge and Firefox), or null.
+    static ClipboardBytes? ClipboardPng()
+    {
+        IDataObject? data;
+        try { data = Clipboard.GetDataObject(); } catch (Exception) { return null; }
+        if (data == null) return null;
+        foreach (string format in new[] { "PNG", "image/png" })
+        {
+            try
+            {
+                if (!data.GetDataPresent(format) || data.GetData(format) is not MemoryStream source || source.Length < 8) continue;
+                byte[] bytes = source.ToArray();
+                var frame = BitmapDecoder.Create(new MemoryStream(bytes), BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames[0];
+                if (frame.PixelWidth > 0 && frame.PixelHeight > 0) return new ClipboardBytes(bytes, frame.PixelWidth, frame.PixelHeight);
+            }
+            catch (Exception) { /* Unreadable data: try the next format, then the bitmap. */ }
+        }
+        return null;
+    }
+
+    // A 32-bit bitmap whose alpha bytes are all 0 has no transparency at all, just an unused channel.
+    static BitmapSource Opaque(BitmapSource source)
+    {
+        BitmapSource bgra = source.Format == PixelFormats.Bgra32 ? source : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        int stride = bgra.PixelWidth * 4;
+        var pixels = new byte[stride * bgra.PixelHeight];
+        bgra.CopyPixels(pixels, stride, 0);
+        for (int i = 3; i < pixels.Length; i += 4) if (pixels[i] != 0) return source;
+        for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+        var opaque = BitmapSource.Create(bgra.PixelWidth, bgra.PixelHeight, source.DpiX, source.DpiY, PixelFormats.Bgra32, null, pixels, stride);
+        opaque.Freeze();
+        return opaque;
     }
 
     void Place(List<(string Asset, string Name, int Width, int Height)> images, Point? drop)
