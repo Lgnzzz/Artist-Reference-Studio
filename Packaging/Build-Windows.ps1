@@ -101,11 +101,14 @@ try {
     $version = ([xml](Get-Content (Join-Path $project 'App/ArtistReferenceStudio.csproj') -Raw)).Project.PropertyGroup.Version |
         Where-Object { $_ } | Select-Object -First 1
     $pluginVersion = (Get-Content (Join-Path $project 'Plugin/manifest.json') -Raw | ConvertFrom-Json).version
+    $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
     $notes = @"
 **Artist Reference Studio $version** - Windows 11, 64-bit
 
 - ``ArtistReferenceStudio-Portable-win-x64_2.zip``: extract the whole folder and run ``ArtistReferenceStudio.exe``. No installation needed.
 - ``com.artistrefstudio.photoshop.sync_PS.ccx``: optional Photoshop panel $pluginVersion (Photoshop 25.10+). Double-click to install through Creative Cloud.
+
+SHA-256 of ``ArtistReferenceStudio.exe``: ``$exeHash``
 
 On first launch Windows may show "Windows protected your PC" because the app isn't signed: click **More info**, then **Run anyway**.
 "@
