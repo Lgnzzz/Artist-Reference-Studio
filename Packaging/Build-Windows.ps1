@@ -65,7 +65,8 @@ try {
       -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
       -p:EnableCompressionInSingleFile=true -p:DebugType=None -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Compilazione non riuscita. Il primo errore in rosso qui sopra indica la causa.' }
-    $appFiles = @(Get-ChildItem $publish -File)
+    # Debug symbols shipped inside NuGet packages (libSkiaSharp.pdb is about 80 MB) are not needed to run the app.
+    $appFiles = @(Get-ChildItem $publish -File | Where-Object { $_.Extension -ne '.pdb' })
     if (-not ($appFiles | Where-Object { $_.Name -eq 'ArtistReferenceStudio.exe' })) { throw 'La compilazione non ha prodotto ArtistReferenceStudio.exe.' }
     if (-not ($appFiles | Where-Object { $_.Name -eq 'libSkiaSharp.dll' })) { throw 'Manca libSkiaSharp.dll accanto all''eseguibile.' }
 
@@ -79,6 +80,7 @@ try {
     # out\portable is the copy to run on this PC: files are updated, its Data folder (boards, settings) is kept.
     foreach ($folder in $stage, $portable) {
         New-Item -ItemType Directory -Force $folder, (Join-Path $folder 'Legal') | Out-Null
+        Get-ChildItem $folder -Filter '*.pdb' -File | Remove-Item -Force
         $appFiles | Copy-Item -Destination $folder -Force
         Copy-Item (Join-Path $project 'LEGGIMI.md') $folder -Force
         Copy-Item (Join-Path $project 'Legal/*') (Join-Path $folder 'Legal') -Force
@@ -105,6 +107,7 @@ try {
     if ($entries | Where-Object { $_ -match '^Data/' -or $_ -match '(^|/)(settings|pairing|token)[^/]*$' }) {
         throw 'Lo zip portable contiene dati personali (cartella Data). Release annullata.'
     }
+    if ($entries | Where-Object { $_ -like '*.pdb' }) { throw 'Lo zip portable contiene file .pdb di debug.' }
     foreach ($required in 'ArtistReferenceStudio.exe', 'libSkiaSharp.dll', 'portable.flag') {
         if ($entries -notcontains $required) { throw "Lo zip portable non contiene $required." }
     }
