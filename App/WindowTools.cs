@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
@@ -25,7 +26,15 @@ sealed class Preferences
     public bool SyncEnabled { get; set; }
     public bool SyncFileEnabled { get; set; }
     public double Opacity { get; set; } = 1;
-    public string Token { get; set; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+    /// <summary>The pairing code in memory. On disk only <see cref="ProtectedToken"/> is written.</summary>
+    [JsonIgnore] public string Token { get; set; } = PairingCode.New();
+    /// <summary>The pairing code encrypted for the current Windows user (DPAPI), in Base64.</summary>
+    public string? ProtectedToken { get; set; }
+    /// <summary>Plain code from versions up to 1.1.5, read once and then replaced by <see cref="ProtectedToken"/>.
+    /// Written again only if Windows can't encrypt, so pairing is never lost.</summary>
+    [JsonPropertyName("Token"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PlainToken { get; set; }
+    string? sealedToken;
     public string? LastBoard { get; set; }
     public int[]? Placement { get; set; }
     public List<Rgb> PickerHistory { get; set; } = [];
@@ -42,8 +51,8 @@ sealed class Preferences
         try
         {
             var result = JsonSerializer.Deserialize<Preferences>(File.ReadAllText(path)) ?? new Preferences();
-            if (result.Token == null || result.Token.Length != 32 || !result.Token.All(Uri.IsHexDigit))
-                result.Token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            string? code = PairingCode.Unprotect(result.ProtectedToken) ?? result.PlainToken;
+            result.Token = PairingCode.Valid(code) ? code! : PairingCode.New();
             result.Shortcuts ??= [];
             result.PickerHistory ??= [];
             result.RecentBoards ??= [];
@@ -54,6 +63,15 @@ sealed class Preferences
             return result;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { return new Preferences(); }
+    }
+
+    /// <summary>Encrypts the current code before saving. Repeated saves reuse the encrypted value.</summary>
+    public void Seal()
+    {
+        if (sealedToken == Token && (ProtectedToken != null || PlainToken != null)) return;
+        ProtectedToken = PairingCode.Protect(Token);
+        PlainToken = ProtectedToken == null ? Token : null;
+        sealedToken = Token;
     }
 }
 
@@ -163,6 +181,7 @@ public partial class MainWindow
     {
         try
         {
+            prefs.Seal();
             Storage.Atomic(settingsPath, stream => JsonSerializer.Serialize(stream, prefs, Board.JsonOptions));
             return true;
         }
@@ -567,8 +586,9 @@ public partial class MainWindow
         return dialog;
     }
 
-    static readonly string SyncFilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ArtistReferenceStudio", "PhotoshopSync", "Color.json");
+    // Inside the data folder: %LOCALAPPDATA%\ArtistReferenceStudio for the installed app (the same path as before),
+    // Data next to the EXE for the portable one, so the portable app writes nothing outside its own folder.
+    string SyncFilePath => Path.Combine(dataFolder, "PhotoshopSync", "Color.json");
     FileColorBridge? fileBridge;
     TextBlock? syncDetails;
     string? networkIssue, fileIssue;
@@ -587,6 +607,7 @@ public partial class MainWindow
         string network = !prefs.SyncEnabled ? "Local communication is off. Enable it in step 1 to pair with a code." :
             networkConnected ? $"Code connection active · localhost:{bridge!.LocalPort}." :
             bridge?.Rejected == true ? "The panel sent a different code. Copy the code above and try pairing again in the panel." :
+            bridge?.Blocked == true ? "A request from a web page or another host name was refused. If the Photoshop panel can’t connect while this message is shown, use Connect via File." :
             networkIssue ?? (bridge != null ? $"Waiting for the Photoshop panel on localhost:{bridge.LocalPort}. Use panel version 1.1.1 or later." :
                 "Waiting for the panel to pair with a code.");
         string file = fileBridge != null ? "File ready. Confirm the connection in the Photoshop panel." :
@@ -705,7 +726,7 @@ public partial class MainWindow
         {
             bridge?.Dispose();
             bridge = null;
-            prefs.Token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            prefs.Token = PairingCode.New();
             code.Text = prefs.Token;
             if (prefs.SyncEnabled) StartNetworkSync();
             StorePrefs();

@@ -2,8 +2,8 @@ Unicode true
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-!ifndef APP_EXE
-  !error "Pass /DAPP_EXE=path to ArtistReferenceStudio.exe."
+!ifndef APP_DIR
+  !error "Pass /DAPP_DIR=path to the publish folder with ArtistReferenceStudio.exe and its DLLs."
 !endif
 !ifndef OUTPUT_EXE
   !define OUTPUT_EXE "ArtistReferenceStudio-Setup-win-x64.exe"
@@ -20,10 +20,10 @@ ShowInstDetails show
 ShowUninstDetails show
 BrandingText "Artist Reference Studio"
 !define MUI_ICON "../App/Studio.ico"
-VIProductVersion "1.1.5.0"
+VIProductVersion "1.1.6.0"
 VIAddVersionKey "ProductName" "Artist Reference Studio"
 VIAddVersionKey "FileDescription" "Artist Reference Studio Setup"
-VIAddVersionKey "FileVersion" "1.1.5.0"
+VIAddVersionKey "FileVersion" "1.1.6.0"
 VIAddVersionKey "LegalCopyright" "Artist Reference Studio"
 
 !define MUI_ABORTWARNING
@@ -42,11 +42,13 @@ Section "Artist Reference Studio"
   SetOutPath "$INSTDIR"
   SetOverwrite try
   ClearErrors
-  File /oname=ArtistReferenceStudio.exe "${APP_EXE}"
+  File "${APP_DIR}\ArtistReferenceStudio.exe"
   ${If} ${Errors}
     MessageBox MB_ICONSTOP "Close Artist Reference Studio and try installing again."
     Abort
   ${EndIf}
+  ; Native libraries (SkiaSharp, WPF) sit next to the EXE instead of being extracted to %TEMP% at every start.
+  File "${APP_DIR}\*.dll"
   File "../LEGGIMI.md"
   SetOutPath "$INSTDIR\Legal"
   File "../Legal/*.txt"
@@ -56,7 +58,7 @@ Section "Artist Reference Studio"
   WriteRegStr HKCU "Software\ArtistReferenceStudio\Setup" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayName" "Artist Reference Studio"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayVersion" "1.1.5"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayVersion" "1.1.6"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "DisplayIcon" "$INSTDIR\ArtistReferenceStudio.exe"
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "NoModify" 1
   WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ArtistReferenceStudio" "NoRepair" 1
@@ -70,6 +72,7 @@ Section "Uninstall"
     MessageBox MB_ICONSTOP "Close Artist Reference Studio and try uninstalling again."
     Abort
   ${EndIf}
+  Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\Uninstall.exe"
   Delete "$INSTDIR\LEGGIMI.md"
   Delete "$INSTDIR\Legal\SkiaSharp-LICENSE.txt"

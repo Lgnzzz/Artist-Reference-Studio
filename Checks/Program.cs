@@ -135,9 +135,22 @@ async Task<string> Raw(string request)
     using var reader = new StreamReader(stream);
     return await reader.ReadToEndAsync();
 }
+string valid = $"/v1/color?key={bridge.Token}&session=&after=0";
+var fromPage = await Raw($"GET {valid} HTTP/1.1\r\nHost: 127.0.0.1:{bridge.LocalPort}\r\nOrigin: https://example.com\r\n\r\n");
+Require(fromPage.StartsWith("HTTP/1.1 403") && !fromPage.Contains("Access-Control") && bridge.Blocked && !bridge.Connected,
+    "a web page is refused even with the right code, without CORS headers");
+Require((await Raw($"OPTIONS {valid} HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:3000\r\n\r\n")).StartsWith("HTTP/1.1 403"),
+    "a browser preflight from a local web page is refused");
+Require((await Raw($"GET {valid} HTTP/1.1\r\nHost: rebind.example.com:{bridge.LocalPort}\r\n\r\n")).StartsWith("HTTP/1.1 403") &&
+        (await Raw($"GET {valid} HTTP/1.1\r\n\r\n")).StartsWith("HTTP/1.1 403") &&
+        (await Raw($"GET http://evil.example/v1/color?key={bridge.Token}&session=&after=0 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).StartsWith("HTTP/1.1 403") &&
+        !bridge.Connected, "requests for another host name (DNS rebinding) or without a host are refused");
 Require((await Raw("OPTIONS /v1/color HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).StartsWith("HTTP/1.1 204"), "CORS preflight is answered");
 var absolute = await Raw($"GET http://127.0.0.1:{bridge.LocalPort}/v1/color?key={bridge.Token}&session=&after=0 HTTP/1.1\r\nHost: x\r\n\r\n");
 Require(absolute.StartsWith("HTTP/1.1 200") && absolute.Contains("\"session\""), "absolute-form request target is accepted");
+var panelLike = await Raw($"GET {valid} HTTP/1.1\r\nHost: localhost:{bridge.LocalPort}\r\nAccept: */*\r\n\r\n");
+Require(panelLike.StartsWith("HTTP/1.1 200") && panelLike.Contains("Access-Control-Allow-Origin: *") &&
+        !panelLike.Contains("Private-Network"), "the panel's request is answered with CORS for UXP");
 if (bridge.DualStack)
 {
     using var tcp6 = new System.Net.Sockets.TcpClient(System.Net.Sockets.AddressFamily.InterNetworkV6);
@@ -145,6 +158,11 @@ if (bridge.DualStack)
     var stream6 = tcp6.GetStream();
     await stream6.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"GET /v1/color?key={bridge.Token}&session=&after=0 HTTP/1.1\r\nHost: localhost\r\n\r\n"));
     Require((await new StreamReader(stream6).ReadToEndAsync()).StartsWith("HTTP/1.1 200"), "the same port answers on the IPv6 loopback for localhost");
+    using var tcp6b = new System.Net.Sockets.TcpClient(System.Net.Sockets.AddressFamily.InterNetworkV6);
+    await tcp6b.ConnectAsync(IPAddress.IPv6Loopback, bridge.LocalPort);
+    var stream6b = tcp6b.GetStream();
+    await stream6b.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"GET /v1/color?key={bridge.Token}&session=&after=0 HTTP/1.1\r\nHost: [::1]:{bridge.LocalPort}\r\n\r\n"));
+    Require((await new StreamReader(stream6b).ReadToEndAsync()).StartsWith("HTTP/1.1 200"), "Host [::1] with a port is accepted");
 }
 else Console.WriteLine("SKIP: IPv6 loopback not available in this environment");
 using (var first = new SyncBridge(new string('c', 32)))

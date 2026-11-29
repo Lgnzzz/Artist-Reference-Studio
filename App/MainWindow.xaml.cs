@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     const string FiltersList = "Image files|*.jpg;*.jpeg;*.png;*.webp;*.tiff;*.tif;*.bmp;*.gif";
     readonly string settingsPath;
+    readonly string dataFolder;
     readonly string? launchFile;
     readonly Storage storage;
     readonly BoardCanvas canvas = new();
@@ -40,6 +41,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         this.launchFile = launchFile;
+        dataFolder = folder;
         settingsPath = Path.Combine(folder, "Settings.json");
         storage = new Storage(folder);
         prefs = Preferences.Read(settingsPath);

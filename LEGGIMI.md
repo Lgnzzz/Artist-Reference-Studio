@@ -1,4 +1,4 @@
-# Artist Reference Studio 1.1.5
+# Artist Reference Studio 1.1.6
 
 Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannello Adobe Photoshop. L'app contiene il runtime .NET richiesto. Il setup e l’eseguibile sono distribuiti senza firma Authenticode.
 
@@ -7,8 +7,8 @@ Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannell
 | File | Avvio |
 | --- | --- |
 | `ArtistReferenceStudio-Setup-win-x64.exe` | Installa per l'utente corrente e aggiunge il collegamento a Start. La disinstallazione conserva le board e i dati utente. |
-| `ArtistReferenceStudio-Portable-win-x64.zip` | Estrai l'intera cartella in una posizione scrivibile e avvia l'EXE. `portable.flag` mantiene preferenze e recupero nella sottocartella `Data`. |
-| `ArtistReferenceStudio.exe` | Avvio diretto. Senza il file `portable.flag` le impostazioni e il recupero sono in `%LOCALAPPDATA%\ArtistReferenceStudio`. |
+| `ArtistReferenceStudio-Portable-win-x64_2.zip` | Estrai l'intera cartella in una posizione scrivibile e avvia l'EXE. Con `portable.flag` (basta che il file esista) l'app scrive solo nella sottocartella `Data`: preferenze, board, recupero e il file `Color.json` di Photoshop Sync. Le DLL accanto all'EXE servono all'avvio e vanno tenute nella stessa cartella. |
+| Senza `portable.flag` | Impostazioni, recupero e `Color.json` sono in `%LOCALAPPDATA%\ArtistReferenceStudio`. |
 
 ## Uso durante la pittura
 
@@ -28,6 +28,10 @@ Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannell
 ## Photoshop Sync
 
 Il pannello richiede Photoshop 25.10 o successivo. L’app e il plugin possono comunicare con un codice su `localhost` (solo su questo computer) oppure tramite un singolo file locale autorizzato da Photoshop. Scegli un metodo nel pannello. Con il codice, l’app usa la prima porta libera fra 38231, 42231 e 49231 e il plugin le prova nello stesso ordine: Windows può riservare la 49231 per Hyper-V, WSL o Docker. Il plugin si collega a `localhost` perché Photoshop rifiuta gli indirizzi numerici con porta (“Permission denied to the url… Manifest entry not found”). Il collegamento con codice richiede l’app 1.1.1 o successiva e il plugin 1.1.1 o successivo (il 1.1.2 ha i testi in inglese): aggiorna anche il plugin in UXP Developer Tool.
+
+Sicurezza del collegamento con codice: l'app ascolta solo sull'indirizzo locale (`127.0.0.1` e `::1`), quindi non è raggiungibile da altri computer, e risponde solo alle richieste con il codice di abbinamento. Dalla 1.1.6 rifiuta anche le richieste che arrivano da pagine web aperte nel browser e quelle indirizzate a un nome diverso da `localhost`, `127.0.0.1` o `[::1]` (protezione dal DNS rebinding). In `Settings.json` il codice è cifrato con la protezione dati di Windows (DPAPI) per l'utente corrente: copiando la cartella su un altro PC o usandola con un altro account Windows l'app crea un codice nuovo e il pannello va abbinato di nuovo. Il pannello di Photoshop conserva il codice nei propri dati, perché UXP non offre una cifratura equivalente.
+
+Aggiornando dalla 1.1.5 alla 1.1.6 la versione portable sposta `Color.json` dentro `Data\PhotoshopSync`: chi usa il collegamento tramite file deve selezionare una volta il nuovo `Color.json` nel pannello (**Prepare File and Copy Path** nell'app copia il percorso). La versione installata non cambia percorso.
 
 1. Fai doppio clic su `com.artistrefstudio.photoshop.sync_PS.ccx` per installare il pannello tramite Creative Cloud Desktop. In alternativa, in **UXP Developer Tool** usa **Add Plugin** sul `manifest.json` della cartella `Plugin`, dopo aver fatto **Unload** delle versioni precedenti.
 2. Apri **Photoshop Sync** nell’app desktop. La finestra segue tre passaggi: scelta del collegamento (codice consigliato o file), prova e stato. Apri **Plugin → Artist Reference Studio** in Photoshop. Per la connessione con codice, attiva **Enable local communication** nell’app e usa **Connect with Code** nel pannello. Per il file, premi **Prepare File and Copy Path** nell’app e **Connect via File** nella prima riga del pannello o usa il comando **Connect Photoshop Sync via File** nel menu **Plugin**. Incolla il percorso nella finestra di selezione e apri `Color.json`.

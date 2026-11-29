@@ -29,11 +29,18 @@ public sealed class SyncBridge : IDisposable
     TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     long lastContact;
     long lastRejected;
+    long lastBlocked;
     public bool Connected => Environment.TickCount64 - Interlocked.Read(ref lastContact) < 16_000 &&
         Interlocked.Read(ref lastContact) != 0;
     /// <summary>True when a request with a different pairing code arrived recently.</summary>
     public bool Rejected => Interlocked.Read(ref lastRejected) != 0 &&
         Environment.TickCount64 - Interlocked.Read(ref lastRejected) < 16_000 && !Connected;
+    /// <summary>
+    /// True when a request from a web page, or addressed to a name other than the loopback, was refused recently.
+    /// The Photoshop panel never sends either, so this points to a browser tab probing the port.
+    /// </summary>
+    public bool Blocked => Interlocked.Read(ref lastBlocked) != 0 &&
+        Environment.TickCount64 - Interlocked.Read(ref lastBlocked) < 16_000 && !Connected;
     public int LocalPort => ((IPEndPoint)listener.LocalEndpoint).Port;
 
     /// <param name="port">A fixed port (0 for an ephemeral one), or -1 to use the first free port in <see cref="Ports"/>.</param>
@@ -109,21 +116,33 @@ public sealed class SyncBridge : IDisposable
                 client.NoDelay = true;
                 deadline.CancelAfter(TimeSpan.FromSeconds(3));
                 var stream = client.GetStream();
-                string? request = await ReadHeaders(stream, deadline.Token);
-                if (request == null) return;
-                var parts = request.Split(" ");
+                string? head = await ReadHeaders(stream, deadline.Token);
+                if (head == null) return;
+                var lines = head.Split("\r\n");
+                var parts = lines[0].Split(" ");
+                string target = parts.Length == 3 ? parts[1] : "";
+                string? host = Header(lines, "Host");
+                // Some HTTP stacks send the absolute form (http://127.0.0.1:port/path) instead of the path alone.
+                // Its authority then takes the place of the Host header.
+                if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                {
+                    int slash = target.IndexOf('/', 7);
+                    host = slash < 0 ? target[7..] : target[7..slash];
+                    target = slash < 0 ? "/" : target[slash..];
+                }
+                // Browsers mark every cross-origin request with an http(s) Origin; the Photoshop panel does not.
+                // A Host other than the loopback means DNS rebinding: a web page reaching the port under its own name.
+                if (FromWebPage(Header(lines, "Origin")) || !LoopbackHost(host))
+                {
+                    Interlocked.Exchange(ref lastBlocked, Environment.TickCount64);
+                    await Send(stream, 403, "", deadline.Token, cors: false);
+                    return;
+                }
                 if (parts.Length == 3 && parts[0] == "OPTIONS")
                 {
                     // A CORS preflight carries no key and gets no data, only permission to send the GET.
                     await Send(stream, 204, "", deadline.Token);
                     return;
-                }
-                string target = parts.Length == 3 ? parts[1] : "";
-                // Some HTTP stacks send the absolute form (http://127.0.0.1:port/path) instead of the path alone.
-                if (target.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-                {
-                    int slash = target.IndexOf('/', 7);
-                    target = slash < 0 ? "/" : target[slash..];
                 }
                 if (parts.Length != 3 || parts[0] != "GET" || !target.StartsWith("/v1/color?", StringComparison.Ordinal))
                 {
@@ -177,6 +196,45 @@ public sealed class SyncBridge : IDisposable
         }
     }
 
+    static string? Header(string[] lines, string name)
+    {
+        foreach (string line in lines.Skip(1))
+        {
+            int colon = line.IndexOf(':');
+            if (colon > 0 && line.AsSpan(0, colon).Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                return line[(colon + 1)..].Trim();
+        }
+        return null;
+    }
+
+    static bool FromWebPage(string? origin) => origin != null &&
+        (origin.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Accepts localhost, 127.0.0.1 and [::1], with or without a port.</summary>
+    static bool LoopbackHost(string? host)
+    {
+        if (string.IsNullOrEmpty(host)) return false;
+        string name = host;
+        if (name.StartsWith('['))
+        {
+            int end = name.IndexOf(']');
+            if (end < 0) return false;
+            string rest = name[(end + 1)..];
+            if (rest.Length > 0 && !(rest[0] == ':' && rest[1..].All(char.IsAsciiDigit))) return false;
+            name = name[..(end + 1)];
+        }
+        else
+        {
+            int colon = name.IndexOf(':');
+            if (colon >= 0)
+            {
+                if (!name[(colon + 1)..].All(char.IsAsciiDigit)) return false;
+                name = name[..colon];
+            }
+        }
+        return name.Equals("localhost", StringComparison.OrdinalIgnoreCase) || name == "127.0.0.1" || name == "[::1]";
+    }
+
     static async Task<string?> ReadHeaders(Stream stream, CancellationToken cancel)
     {
         byte[] buffer = new byte[4096];
@@ -188,17 +246,19 @@ public sealed class SyncBridge : IDisposable
             total += count;
             string header = Encoding.ASCII.GetString(buffer, 0, total);
             if (header.Contains("\r\n\r\n", StringComparison.Ordinal))
-                return header[..header.IndexOf("\r\n", StringComparison.Ordinal)];
+                return header[..header.IndexOf("\r\n\r\n", StringComparison.Ordinal)];
         }
         return null;
     }
 
-    static async Task Send(Stream stream, int status, string body, CancellationToken cancel)
+    // UXP can apply CORS to fetch, so answers to the panel keep a permissive Access-Control-Allow-Origin. Requests
+    // from web pages never get this far, and refusals carry no CORS headers, so a browser can't even read them.
+    static async Task Send(Stream stream, int status, string body, CancellationToken cancel, bool cors = true)
     {
         string reason = status switch { 200 => "OK", 204 => "No Content", 403 => "Forbidden", _ => "Not Found" };
         string headers = $"HTTP/1.1 {status} {reason}\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\n" +
-            "Content-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\nAccess-Control-Allow-Origin: *\r\n" +
-            "Access-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\n\r\n";
+            "Content-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n" +
+            (cors ? "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Headers: *\r\n" : "") + "\r\n";
         await stream.WriteAsync(Encoding.UTF8.GetBytes(headers + body), cancel);
     }
 

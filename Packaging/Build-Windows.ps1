@@ -58,23 +58,33 @@ try {
     Write-Host '    La prima compilazione scarica i pacchetti NuGet: serve la connessione a internet.'
     Write-Host ''
 
+    # Native libraries (SkiaSharp, WPF) stay next to the EXE instead of inside it: a bundled native library is
+    # extracted to %TEMP%\.net at every start, which would make the portable app write outside its folder.
+    if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
     dotnet publish (Join-Path $project 'App/ArtistReferenceStudio.csproj') -c Release -r win-x64 --self-contained true `
-      -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+      -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
       -p:EnableCompressionInSingleFile=true -p:DebugType=None -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Compilazione non riuscita. Il primo errore in rosso qui sopra indica la causa.' }
+    $appFiles = @(Get-ChildItem $publish -File)
+    if (-not ($appFiles | Where-Object { $_.Name -eq 'ArtistReferenceStudio.exe' })) { throw 'La compilazione non ha prodotto ArtistReferenceStudio.exe.' }
+    if (-not ($appFiles | Where-Object { $_.Name -eq 'libSkiaSharp.dll' })) { throw 'Manca libSkiaSharp.dll accanto all''eseguibile.' }
 
-    $exe = Join-Path $Output 'ArtistReferenceStudio.exe'
-    Copy-Item (Join-Path $publish 'ArtistReferenceStudio.exe') $exe -Force
-    # The portable folder is rebuilt from scratch: if the app was run from here, it left a Data folder
-    # (settings, pairing token, imported images) that must never end up in a release.
-    if (Test-Path $portable) { Remove-Item $portable -Recurse -Force }
-    New-Item -ItemType Directory -Force $portable | Out-Null
-    Copy-Item $exe $portable -Force
-    Copy-Item (Join-Path $project 'LEGGIMI.md') $portable -Force
-    $legal = Join-Path $portable 'Legal'
-    New-Item -ItemType Directory -Force $legal | Out-Null
-    Copy-Item (Join-Path $project 'Legal/*') $legal -Force
-    Set-Content (Join-Path $portable 'portable.flag') '' -Encoding ascii
+    # The EXE alone no longer runs without its DLLs, so the old copy in out\ is removed.
+    $oldExe = Join-Path $Output 'ArtistReferenceStudio.exe'
+    if (Test-Path $oldExe) { Remove-Item $oldExe -Force }
+
+    # Clean copy for the release zip, rebuilt from scratch every time: it can never contain a Data folder.
+    $stage = Join-Path $Output 'stage'
+    if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+    # out\portable is the copy to run on this PC: files are updated, its Data folder (boards, settings) is kept.
+    foreach ($folder in $stage, $portable) {
+        New-Item -ItemType Directory -Force $folder, (Join-Path $folder 'Legal') | Out-Null
+        $appFiles | Copy-Item -Destination $folder -Force
+        Copy-Item (Join-Path $project 'LEGGIMI.md') $folder -Force
+        Copy-Item (Join-Path $project 'Legal/*') (Join-Path $folder 'Legal') -Force
+        Set-Content (Join-Path $folder 'portable.flag') '' -Encoding ascii
+    }
+    $exe = Join-Path $stage 'ArtistReferenceStudio.exe'
 
     # Files from older builds: the zip there may have been made from a portable folder that already had Data.
     foreach ($old in 'ArtistReferenceStudio-Portable-win-x64.zip', 'ArtistReferenceStudio-Photoshop-UXP.zip') {
@@ -88,14 +98,16 @@ try {
     New-Item -ItemType Directory -Force $release | Out-Null
     $portableZip = Join-Path $release 'ArtistReferenceStudio-Portable-win-x64_2.zip'
     $pluginCcx = Join-Path $release 'com.artistrefstudio.photoshop.sync_PS.ccx'
-    New-Zip $portable $portableZip
+    New-Zip $stage $portableZip
     New-Zip (Join-Path $project 'Plugin') $pluginCcx
 
     $entries = Get-ZipEntries $portableZip
     if ($entries | Where-Object { $_ -match '^Data/' -or $_ -match '(^|/)(settings|pairing|token)[^/]*$' }) {
         throw 'Lo zip portable contiene dati personali (cartella Data). Release annullata.'
     }
-    if ($entries -notcontains 'ArtistReferenceStudio.exe') { throw 'Lo zip portable non contiene ArtistReferenceStudio.exe.' }
+    foreach ($required in 'ArtistReferenceStudio.exe', 'libSkiaSharp.dll', 'portable.flag') {
+        if ($entries -notcontains $required) { throw "Lo zip portable non contiene $required." }
+    }
     if ((Get-ZipEntries $pluginCcx) -notcontains 'manifest.json') { throw 'Il .ccx non contiene manifest.json.' }
 
     $version = ([xml](Get-Content (Join-Path $project 'App/ArtistReferenceStudio.csproj') -Raw)).Project.PropertyGroup.Version |
@@ -124,7 +136,7 @@ On first launch Windows may show "Windows protected your PC" because the app isn
     }
     if ($MakeNsis) {
         $setup = Join-Path $Output 'ArtistReferenceStudio-Setup-win-x64.exe'
-        & $MakeNsis "/DAPP_EXE=$exe" "/DOUTPUT_EXE=$setup" (Join-Path $PSScriptRoot 'ArtistReferenceStudio.nsi')
+        & $MakeNsis "/DAPP_DIR=$publish" "/DOUTPUT_EXE=$setup" (Join-Path $PSScriptRoot 'ArtistReferenceStudio.nsi')
         if ($LASTEXITCODE -ne 0) { throw 'Creazione del setup non riuscita.' }
     } else { Write-Host 'NSIS non trovato: niente installer, ma eseguibile e versione portable sono pronti.' -ForegroundColor Yellow }
 
@@ -133,7 +145,7 @@ On first launch Windows may show "Windows protected your PC" because the app isn
         Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
     Write-Host ''
     Write-Host "FATTO. I file sono in: $Output" -ForegroundColor Green
-    Write-Host "  Eseguibile: $exe"
+    Write-Host "  Da provare su questo PC: $(Join-Path $portable 'ArtistReferenceStudio.exe')"
     Write-Host ''
     Write-Host "Release per GitHub (zip pulito, senza Data): $release" -ForegroundColor Green
     Write-Host '  Carica i due file della cartella release in una nuova release;'

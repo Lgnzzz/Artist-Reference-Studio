@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <AssemblyName>ArtistReferenceStudio</AssemblyName>
-    <Version>1.1.5</Version>
+    <Version>1.1.6</Version>
     <Product>Artist Reference Studio</Product>
     <Description>Desktop reference boards and painting studies</Description>
     <NuGetAudit>true</NuGetAudit>
