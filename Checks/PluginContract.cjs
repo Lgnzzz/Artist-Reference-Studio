@@ -259,7 +259,17 @@ async function testColdRestart(colorFile, dataFolder) {
   }
 }
 
+function testManifest() {
+  const manifest = JSON.parse(readFileSync(path.join(__dirname, "../Plugin/manifest.json"), "utf-8"));
+  const domains = manifest.requiredPermissions.network.domains;
+  const allowed = [38231, 42231, 49231].flatMap(port => ["localhost", "127.0.0.1"].map(host => "http://" + host + ":" + port));
+  assert.deepEqual([...domains].sort(), [...allowed].sort(), "the panel may reach only the app's three loopback ports");
+  assert.equal(manifest.requiredPermissions.localFileSystem, "request", "file access stays limited to files the user picks");
+  console.log("OK: manifest permissions are limited to the app's ports and user-picked files.");
+}
+
 async function main() {
+  testManifest();
   const folder = await mkdtemp(path.join(os.tmpdir(), "ars-uxp-"));
   try {
     const file = path.join(folder, "Color.json");

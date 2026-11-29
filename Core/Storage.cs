@@ -9,6 +9,11 @@ public sealed class Storage(string folder)
 {
     static readonly string[] Extensions = [".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif"];
     public const long AssetLimit = 256L * 1024 * 1024;
+    /// <summary>Most image data one board may unpack, counted on the bytes actually written.</summary>
+    public const long BoardLimit = 16L * 1024 * 1024 * 1024;
+    /// <summary>Free space always left on the drive when a board is unpacked.</summary>
+    public const long FreeSpaceReserve = 2L * 1024 * 1024 * 1024;
+    public const int NameLimit = 260;
     string AssetFolder => Path.Combine(folder, "Assets");
     string Recovery => Path.Combine(folder, "Recovery.json");
 
@@ -27,8 +32,11 @@ public sealed class Storage(string folder)
         return Import(file, Path.GetExtension(path));
     }
 
-    public string Import(Stream source, string extension, string? expected = null)
+    public string Import(Stream source, string extension, string? expected = null) => Import(source, extension, expected, out _);
+
+    public string Import(Stream source, string extension, string? expected, out long written)
     {
+        written = 0;
         extension = extension.ToLowerInvariant();
         if (!Extensions.Contains(extension)) throw new InvalidDataException("Unsupported image format.");
         Directory.CreateDirectory(AssetFolder);
@@ -47,6 +55,7 @@ public sealed class Storage(string folder)
                     output.Write(buffer, 0, count);
                 }
             }
+            written = length;
             string key = Convert.ToHexStringLower(hash.GetHashAndReset()) + extension;
             if (expected != null && !StringComparer.Ordinal.Equals(expected, key))
                 throw new InvalidDataException("An image in the board is corrupted.");
@@ -73,21 +82,55 @@ public sealed class Storage(string folder)
     {
         using var archive = ZipFile.OpenRead(path);
         var entry = archive.GetEntry("board.json") ?? throw new InvalidDataException("The board index is missing.");
-        if (entry.Length > 8 * 1024 * 1024) throw new InvalidDataException("The board index is too large.");
+        const int IndexLimit = 8 * 1024 * 1024;
+        if (entry.Length > IndexLimit) throw new InvalidDataException("The board index is too large.");
         Board board;
-        using (var manifest = entry.Open()) board = ReadBoard(manifest);
-        long total = 0;
-        foreach (string key in board.References.Select(r => r.Asset).Distinct())
+        using (var manifest = entry.Open())
         {
-            var asset = archive.GetEntry("assets/" + key) ?? throw new InvalidDataException("An image is missing from the board.");
-            if (asset.Length > AssetLimit || (total += asset.Length) > 24L * 1024 * 1024 * 1024)
-                throw new InvalidDataException("The image archive exceeds the size limit.");
-            if (File.Exists(AssetPath(key))) continue;
-            using var data = asset.Open();
-            Import(data, Path.GetExtension(key), key);
+            // The declared size can be forged: read at most the limit plus one byte before parsing.
+            var index = new MemoryStream();
+            byte[] buffer = new byte[81920];
+            for (int count; (count = manifest.Read(buffer, 0, buffer.Length)) != 0;)
+            {
+                if (index.Length + count > IndexLimit) throw new InvalidDataException("The board index is too large.");
+                index.Write(buffer, 0, count);
+            }
+            index.Position = 0;
+            board = ReadBoard(index);
+        }
+        // The sizes declared inside a zip can be forged, so the limits count the bytes actually written.
+        // Images added by a board that fails to open are removed again.
+        long total = 0;
+        var added = new List<string>();
+        try
+        {
+            foreach (string key in board.References.Select(r => r.Asset).Distinct())
+            {
+                var asset = archive.GetEntry("assets/" + key) ?? throw new InvalidDataException("An image is missing from the board.");
+                if (asset.Length > AssetLimit) throw new InvalidDataException("The image archive exceeds the size limit.");
+                if (File.Exists(AssetPath(key))) continue;
+                if (FreeSpace() is long free && free - Math.Max(asset.Length, 0) < FreeSpaceReserve)
+                    throw new IOException("Not enough free disk space to open this board.");
+                using var data = asset.Open();
+                Import(data, Path.GetExtension(key), key, out long written);
+                added.Add(key);
+                if ((total += written) > BoardLimit) throw new InvalidDataException("The image archive exceeds the size limit.");
+            }
+        }
+        catch
+        {
+            foreach (string key in added)
+                try { File.Delete(AssetPath(key)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
         }
         board.RecoveryTarget = null;
         return board;
+    }
+
+    long? FreeSpace()
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(AssetFolder))!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     static Board ReadBoard(Stream stream)
@@ -109,6 +152,8 @@ public sealed class Storage(string folder)
                 new[] { item.Crop.Left, item.Crop.Right, item.Crop.Top, item.Crop.Bottom }.Any(x => !double.IsFinite(x) || x < 0) ||
                 item.Crop.Width < .02 || item.Crop.Height < .02)
                 throw new InvalidDataException("A reference contains invalid data.");
+            // File names are at most 255 characters; longer names only come from edited files and are shortened.
+            if (item.Name.Length > NameLimit) item.Name = item.Name[..NameLimit];
             var s = item.Study;
             if (s.Posterize is < 0 or > 16 || s.GridColumns is < 0 or > 24 || s.GridRows is < 0 or > 24 ||
                 new[] { s.Tonal, s.Chroma, s.Detail, s.GridOpacity }.Any(x => !double.IsFinite(x) || x is < 0 or > 1) ||

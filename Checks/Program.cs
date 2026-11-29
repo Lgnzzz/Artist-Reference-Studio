@@ -117,6 +117,36 @@ try
     history.Remember(state, board);
     var undo = history.Step(board, false)!;
     Require(undo.References[0].X == -44 && history.Step(undo, true)!.References[0].X == 88, "undo and redo");
+
+    // A board that fails while unpacking leaves no images behind.
+    byte[] other = [1, 2, 3, 4, 5, 6, 7, 8];
+    string otherKey = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(other)) + ".png";
+    var broken = new Board();
+    broken.References.Add(new Reference { Asset = hash, Name = "a.png" });
+    broken.References.Add(new Reference { Asset = otherKey, Name = "b.png" });
+    string brokenPath = Path.Combine(folder, "broken.arsboard");
+    using (var zip = System.IO.Compression.ZipFile.Open(brokenPath, System.IO.Compression.ZipArchiveMode.Create))
+    {
+        using (var index = zip.CreateEntry("board.json").Open()) JsonSerializer.Serialize(index, broken);
+        using (var image = zip.CreateEntry("assets/" + hash).Open()) image.Write(source);
+    }
+    var third = new Storage(Path.Combine(folder, "three"));
+    try { third.Open(brokenPath); Require(false, "a board with a missing image must not open"); }
+    catch (InvalidDataException) { }
+    Require(!File.Exists(third.AssetPath(hash)), "images unpacked by a board that fails to open are removed");
+
+    var named = new Board();
+    named.References.Add(new Reference { Asset = hash, Name = new string('n', 5000) + ".png" });
+    string namedPath = Path.Combine(folder, "named.arsboard");
+    storage.Save(namedPath, named);
+    Require(third.Open(namedPath).References[0].Name.Length == Storage.NameLimit, "overlong reference names are shortened");
+
+    string hugePath = Path.Combine(folder, "huge.arsboard");
+    using (var zip = System.IO.Compression.ZipFile.Open(hugePath, System.IO.Compression.ZipArchiveMode.Create))
+    using (var index = new StreamWriter(zip.CreateEntry("board.json").Open()))
+        index.Write(new string(' ', 9 * 1024 * 1024) + "{}");
+    try { third.Open(hugePath); Require(false, "an oversized board index must be refused"); }
+    catch (InvalidDataException) { Console.WriteLine("OK: an oversized board index is refused"); }
 }
 finally { Directory.Delete(folder, true); }
 

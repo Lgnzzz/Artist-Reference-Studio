@@ -1,4 +1,4 @@
-# Artist Reference Studio 1.1.6
+# Artist Reference Studio 1.1.7
 
 Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannello Adobe Photoshop. L'app contiene il runtime .NET richiesto. Il setup e l’eseguibile sono distribuiti senza firma Authenticode.
 
@@ -29,7 +29,9 @@ Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannell
 
 Il pannello richiede Photoshop 25.10 o successivo. L’app e il plugin possono comunicare con un codice su `localhost` (solo su questo computer) oppure tramite un singolo file locale autorizzato da Photoshop. Scegli un metodo nel pannello. Con il codice, l’app usa la prima porta libera fra 38231, 42231 e 49231 e il plugin le prova nello stesso ordine: Windows può riservare la 49231 per Hyper-V, WSL o Docker. Il plugin si collega a `localhost` perché Photoshop rifiuta gli indirizzi numerici con porta (“Permission denied to the url… Manifest entry not found”). Il collegamento con codice richiede l’app 1.1.1 o successiva e il plugin 1.1.1 o successivo (il 1.1.2 ha i testi in inglese): aggiorna anche il plugin in UXP Developer Tool.
 
-Sicurezza del collegamento con codice: l'app ascolta solo sull'indirizzo locale (`127.0.0.1` e `::1`), quindi non è raggiungibile da altri computer, e risponde solo alle richieste con il codice di abbinamento. Dalla 1.1.6 rifiuta anche le richieste che arrivano da pagine web aperte nel browser e quelle indirizzate a un nome diverso da `localhost`, `127.0.0.1` o `[::1]` (protezione dal DNS rebinding). In `Settings.json` il codice è cifrato con la protezione dati di Windows (DPAPI) per l'utente corrente: copiando la cartella su un altro PC o usandola con un altro account Windows l'app crea un codice nuovo e il pannello va abbinato di nuovo. Il pannello di Photoshop conserva il codice nei propri dati, perché UXP non offre una cifratura equivalente.
+Sicurezza del collegamento con codice: l'app ascolta solo sull'indirizzo locale (`127.0.0.1` e `::1`), quindi non è raggiungibile da altri computer, e risponde solo alle richieste con il codice di abbinamento. Dalla 1.1.6 rifiuta anche le richieste che arrivano da pagine web aperte nel browser e quelle indirizzate a un nome diverso da `localhost`, `127.0.0.1` o `[::1]` (protezione dal DNS rebinding). In `Settings.json` il codice è cifrato con la protezione dati di Windows (DPAPI) per l'utente corrente: copiando la cartella su un altro PC o usandola con un altro account Windows l'app crea un codice nuovo e il pannello va abbinato di nuovo. Il pannello di Photoshop conserva il codice nei propri dati, perché UXP non offre una cifratura equivalente. Dal plugin 1.1.3 il pannello può contattare solo le tre porte dell'app.
+
+Aprendo una board, l'app conta i byte realmente estratti (non le dimensioni dichiarate nello zip), si ferma oltre 16 GB di immagini o se sul disco resterebbero meno di 2 GB liberi, e se l'apertura non riesce elimina le immagini già estratte.
 
 Aggiornando dalla 1.1.5 alla 1.1.6 la versione portable sposta `Color.json` dentro `Data\PhotoshopSync`: chi usa il collegamento tramite file deve selezionare una volta il nuovo `Color.json` nel pannello (**Prepare File and Copy Path** nell'app copia il percorso). La versione installata non cambia percorso.
 

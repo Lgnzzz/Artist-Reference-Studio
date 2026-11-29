@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Studio.ico</ApplicationIcon>
     <AssemblyName>ArtistReferenceStudio</AssemblyName>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <Product>Artist Reference Studio</Product>
     <Description>Desktop reference boards and painting studies</Description>
     <NuGetAudit>true</NuGetAudit>
@@ -17,6 +17,6 @@
   <ItemGroup>
     <Resource Include="Studio.ico" />
     <ProjectReference Include="../Core/Core.csproj" />
-    <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <PackageReference Include="SkiaSharp" Version="4.158.0" />
   </ItemGroup>
 </Project>

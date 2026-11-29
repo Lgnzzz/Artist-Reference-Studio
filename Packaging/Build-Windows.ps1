@@ -69,6 +69,15 @@ try {
     $appFiles = @(Get-ChildItem $publish -File | Where-Object { $_.Extension -ne '.pdb' })
     if (-not ($appFiles | Where-Object { $_.Name -eq 'ArtistReferenceStudio.exe' })) { throw 'La compilazione non ha prodotto ArtistReferenceStudio.exe.' }
     if (-not ($appFiles | Where-Object { $_.Name -eq 'libSkiaSharp.dll' })) { throw 'Manca libSkiaSharp.dll accanto all''eseguibile.' }
+    # The installer (ArtistReferenceStudio.nsi) installs and removes exactly these files: keep the two lists in step.
+    $expected = @('ArtistReferenceStudio.exe', 'libSkiaSharp.dll', 'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll',
+        'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll')
+    $unexpected = @($appFiles | Where-Object { $expected -notcontains $_.Name } | ForEach-Object { $_.Name })
+    $missing = @($expected | Where-Object { -not ($appFiles.Name -contains $_) })
+    if ($unexpected.Count -gt 0 -or $missing.Count -gt 0) {
+        throw ("I file compilati non corrispondono all'elenco dell'installer. In piu': " + ($unexpected -join ', ') +
+               ". Mancanti: " + ($missing -join ', ') + ". Aggiorna l'elenco in Build-Windows.ps1 e ArtistReferenceStudio.nsi.")
+    }
 
     # The EXE alone no longer runs without its DLLs, so the old copy in out\ is removed.
     $oldExe = Join-Path $Output 'ArtistReferenceStudio.exe'

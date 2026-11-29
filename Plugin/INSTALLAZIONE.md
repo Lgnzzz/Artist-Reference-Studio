@@ -1,8 +1,8 @@
-# Photoshop Sync 1.1.2
+# Photoshop Sync 1.1.3
 
 Il pannello richiede Photoshop 25.10 o successivo. Il collegamento tramite file e il pulsante **Send Test Color** richiedono Artist Reference Studio 1.0.2 o successivo.
 
-Dalla versione 1.1.2 i testi del pannello sono in inglese, come quelli dell’app.
+Dalla versione 1.1.2 i testi del pannello sono in inglese, come quelli dell’app. La 1.1.3 limita i permessi di rete alle sole tre porte dell’app su `localhost` e `127.0.0.1`.
 
 ## Aggiornare il plugin in UXP Developer Tool
 
