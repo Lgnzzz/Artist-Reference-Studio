@@ -1,4 +1,4 @@
-# Artist Reference Studio 1.1.7
+# Artist Reference Studio 1.1.8
 
 Board offline per lo studio pittorico, con applicazione Windows 11 x64 e pannello Adobe Photoshop. L'app contiene il runtime .NET richiesto. Il setup e l’eseguibile sono distribuiti senza firma Authenticode.
 
