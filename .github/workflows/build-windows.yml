@@ -1,0 +1,70 @@
+# Compila la release Windows su un runner GitHub con l'ultimo SDK .NET 10:
+# stesso script di Compila.cmd, poi verifiche e file pronti da scaricare in "Artifacts".
+name: Build Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [aggiornamento-sicurezza-1.1.8]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Versioni .NET
+        shell: pwsh
+        run: |
+          dotnet --version
+          dotnet --list-runtimes
+          $rt = dotnet --list-runtimes | Where-Object { $_ -match '^Microsoft\.NETCore\.App (10\.0\.\d+)' } |
+            ForEach-Object { [version]($_ -replace '^Microsoft\.NETCore\.App (10\.0\.\d+).*$', '$1') } |
+            Sort-Object | Select-Object -Last 1
+          Write-Host "Runtime .NET 10 piu' recente: $rt"
+          if ($rt -lt [version]'10.0.16') { throw "Serve il runtime .NET 10.0.16 o successivo, trovato $rt" }
+
+      - name: Verifiche (Checks)
+        shell: pwsh
+        run: |
+          dotnet run --project Checks -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node Checks/PluginContract.cjs dotnet Checks/bin/Release/net10.0/Checks.dll
+
+      - name: Pacchetti NuGet vulnerabili
+        shell: pwsh
+        run: dotnet list App/ArtistReferenceStudio.csproj package --vulnerable --include-transitive
+
+      - name: Compilazione release (Build-Windows.ps1)
+        shell: powershell
+        run: .\Packaging\Build-Windows.ps1 -Output "$env:GITHUB_WORKSPACE\out"
+
+      - name: Runtime incluso nell'app
+        shell: pwsh
+        run: |
+          foreach ($pack in 'microsoft.netcore.app.runtime.win-x64', 'microsoft.windowsdesktop.app.runtime.win-x64') {
+            $dir = Join-Path $env:USERPROFILE ".nuget/packages/$pack"
+            if (Test-Path $dir) { Get-ChildItem $dir -Directory | ForEach-Object { Write-Host "$pack $($_.Name)" } }
+          }
+          Get-ChildItem out/release, out -File | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtistReferenceStudio-release
+          if-no-files-found: error
+          path: |
+            out/release/*
+            out/release-notes.md
+            out/build.log
+            out/ArtistReferenceStudio-Setup-win-x64.exe
